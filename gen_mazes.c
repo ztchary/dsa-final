@@ -2,47 +2,74 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void carve_from(char *maze, int cols_stride, int grid_size, int r, int c, int *visited) {
-	visited[r * grid_size + c] = 1;
+static int carve_from(char *maze, int cols_stride, int grid_size, int start_r, int start_c, int *visited) {
+	int total = grid_size * grid_size;
+	int *stack_r = malloc((size_t)total * sizeof(int));
+	int *stack_c = malloc((size_t)total * sizeof(int));
+	if (!stack_r || !stack_c) {
+		free(stack_r);
+		free(stack_c);
+		return 0;
+	}
 
-	int dirs[4][2] = {
+	int top = 0;
+	stack_r[top] = start_r;
+	stack_c[top] = start_c;
+	visited[start_r * grid_size + start_c] = 1;
+	maze[(start_r * 2 + 1) * cols_stride + (start_c * 2 + 1)] = ' ';
+
+	static const int dirs[4][2] = {
 		{-1, 0},
 		{ 0, 1},
 		{ 1, 0},
 		{ 0,-1}
 	};
 
-	for (int i = 3; i > 0; i--) {
-		int j = rand() % (i + 1);
-		int tmp0 = dirs[i][0];
-		int tmp1 = dirs[i][1];
-		dirs[i][0] = dirs[j][0];
-		dirs[i][1] = dirs[j][1];
-		dirs[j][0] = tmp0;
-		dirs[j][1] = tmp1;
-	}
+	while (top >= 0) {
+		int r = stack_r[top];
+		int c = stack_c[top];
 
-	int mr = r * 2 + 1;
-	int mc = c * 2 + 1;
-	maze[mr * cols_stride + mc] = ' ';
-
-	for (int i = 0; i < 4; i++) {
-		int nr = r + dirs[i][0];
-		int nc = c + dirs[i][1];
-
-		if (nr < 0 || nr >= grid_size || nc < 0 || nc >= grid_size) {
-			continue;
-		}
-		if (visited[nr * grid_size + nc]) {
-			continue;
+		int neighbors[4][2];
+		int count = 0;
+		for (int i = 0; i < 4; i++) {
+			int nr = r + dirs[i][0];
+			int nc = c + dirs[i][1];
+			if (nr < 0 || nr >= grid_size || nc < 0 || nc >= grid_size) {
+				continue;
+			}
+			if (visited[nr * grid_size + nc]) {
+				continue;
+			}
+			neighbors[count][0] = nr;
+			neighbors[count][1] = nc;
+			count++;
 		}
 
-		int wall_r = mr + dirs[i][0];
-		int wall_c = mc + dirs[i][1];
+		if (count == 0) {
+			top--;
+			continue;
+		}
+
+		int pick = rand() % count;
+		int nr = neighbors[pick][0];
+		int nc = neighbors[pick][1];
+
+		int mr = r * 2 + 1;
+		int mc = c * 2 + 1;
+		int wall_r = mr + (nr - r);
+		int wall_c = mc + (nc - c);
 		maze[wall_r * cols_stride + wall_c] = ' ';
+		maze[(nr * 2 + 1) * cols_stride + (nc * 2 + 1)] = ' ';
 
-		carve_from(maze, cols_stride, grid_size, nr, nc, visited);
+		visited[nr * grid_size + nc] = 1;
+		top++;
+		stack_r[top] = nr;
+		stack_c[top] = nc;
 	}
+
+	free(stack_r);
+	free(stack_c);
+	return 1;
 }
 
 char *gen_maze(int size) {
@@ -67,7 +94,11 @@ char *gen_maze(int size) {
 		return NULL;
 	}
 
-	carve_from(maze, cols_stride, size, 0, 0, visited);
+	if (!carve_from(maze, cols_stride, size, 0, 0, visited)) {
+		free(visited);
+		free(maze);
+		return NULL;
+	}
 
 	maze[1 * cols_stride + 1] = 'S';
 	maze[(rows - 2) * cols_stride + (cols - 2)] = 'G';
